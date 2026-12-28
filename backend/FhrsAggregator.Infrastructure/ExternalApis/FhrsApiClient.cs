@@ -7,7 +7,7 @@ public sealed class FhrsApiClient(HttpClient httpClient) : IFhrsApiClient
 {
     private readonly HttpClient _httpClient = httpClient;
 
-    public Task<IReadOnlyList<LocalAuthority>> GetAuthoritiesAsync(CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<Authority>> GetAuthoritiesAsync(CancellationToken cancellationToken = default) =>
         throw new NotImplementedException("FHRS API client will be implemented in a dedicated feature PR.");
 
     public Task<Establishment?> GetEstablishmentByIdAsync(int fhrsId, CancellationToken cancellationToken = default) =>

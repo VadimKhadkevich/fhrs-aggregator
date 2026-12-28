@@ -7,12 +7,12 @@ public sealed class MongoLocalAuthorityRepository(MongoDbContext context) : ILoc
 {
     private readonly MongoDbContext _context = context;
 
-    public Task<IReadOnlyList<LocalAuthority>> GetAllAsync(CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<Authority>> GetAllAsync(CancellationToken cancellationToken = default) =>
         throw new NotImplementedException("Local authority lookup will be implemented in a dedicated feature PR.");
 
-    public Task<LocalAuthority?> GetByIdAsync(int localAuthorityId, CancellationToken cancellationToken = default) =>
+    public Task<Authority?> GetByIdAsync(int localAuthorityId, CancellationToken cancellationToken = default) =>
         throw new NotImplementedException("Local authority lookup will be implemented in a dedicated feature PR.");
 
-    public Task UpsertManyAsync(IEnumerable<LocalAuthority> authorities, CancellationToken cancellationToken = default) =>
+    public Task UpsertManyAsync(IEnumerable<Authority> authorities, CancellationToken cancellationToken = default) =>
         throw new NotImplementedException("Local authority sync persistence will be implemented in a dedicated feature PR.");
 }
