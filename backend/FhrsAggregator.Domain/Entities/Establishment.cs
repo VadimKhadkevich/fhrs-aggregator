@@ -1,3 +1,5 @@
+using FhrsAggregator.Domain.ValueObjects;
+
 namespace FhrsAggregator.Domain.Entities;
 
 public sealed class Establishment
@@ -9,6 +11,7 @@ public sealed class Establishment
     public string LocalAuthorityCode { get; init; } = string.Empty;
     public string? RatingDate { get; init; }
     public string RatingValue { get; init; } = string.Empty;
+    public InspectionScores? Scores { get; init; }
 
     public static string FormatAddress(
         string? addressLine1,

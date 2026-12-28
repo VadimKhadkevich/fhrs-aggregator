@@ -8,7 +8,7 @@ public sealed record EstablishmentFilter
     public string? Address { get; init; }
     public string? PostCode { get; init; }
     public int? BusinessTypeId { get; init; }
-    public string? LocalAuthorityCode { get; init; }
+    public IReadOnlyCollection<string>? LocalAuthorityCodes { get; init; }
     public SchemeType? SchemeType { get; init; }
     public string? RatingValue { get; init; }
     public string? RatingOperator { get; init; }

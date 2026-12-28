@@ -1,5 +1,6 @@
 using FhrsAggregator.Application.Interfaces;
 using FhrsAggregator.Domain.Entities;
+using MongoDB.Driver;
 
 namespace FhrsAggregator.Infrastructure.Persistence.Repositories;
 
@@ -7,11 +8,21 @@ public sealed class MongoLocalAuthorityRepository(MongoDbContext context) : ILoc
 {
     private readonly MongoDbContext _context = context;
 
-    public Task<IReadOnlyList<Authority>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException("Local authority lookup will be implemented in a dedicated feature PR.");
+    public async Task<IReadOnlyList<Authority>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        await _context.Authorities
+            .Find(Builders<Authority>.Filter.Empty)
+            .SortBy(x => x.Id)
+            .ToListAsync(cancellationToken);
 
-    public Task<Authority?> GetByIdAsync(int localAuthorityId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException("Local authority lookup will be implemented in a dedicated feature PR.");
+    public async Task<Authority?> GetByIdAsync(int localAuthorityId, CancellationToken cancellationToken = default) =>
+        await _context.Authorities
+            .Find(x => x.Id == localAuthorityId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Authority>> GetByCountryIdAsync(int countryId, CancellationToken cancellationToken = default) =>
+        await _context.Authorities
+            .Find(x => x.CountryId == countryId)
+            .ToListAsync(cancellationToken);
 
     public Task UpsertManyAsync(IEnumerable<Authority> authorities, CancellationToken cancellationToken = default) =>
         throw new NotImplementedException("Local authority sync persistence will be implemented in a dedicated feature PR.");

@@ -1,4 +1,5 @@
 using FhrsAggregator.Domain.Entities;
+using FhrsAggregator.Domain.ValueObjects;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
 
@@ -23,7 +24,7 @@ public static class MongoClassMapConfiguration
                 return;
             }
 
-            var entitiesNamespace = typeof(Establishment).Namespace;
+            string?[] mappedNamespaces = [typeof(Establishment).Namespace, typeof(InspectionScores).Namespace];
             var conventionPack = new ConventionPack
             {
                 new CamelCaseElementNameConvention(),
@@ -33,7 +34,7 @@ public static class MongoClassMapConfiguration
             ConventionRegistry.Register(
                 "FhrsDomainConventions",
                 conventionPack,
-                type => string.Equals(type.Namespace, entitiesNamespace, StringComparison.Ordinal));
+                type => mappedNamespaces.Contains(type.Namespace));
 
             RegisterEntityMap<Country>(cm => cm.MapIdProperty(x => x.Id));
             RegisterEntityMap<Region>(cm => cm.MapIdProperty(x => x.Id));

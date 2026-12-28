@@ -7,4 +7,5 @@ public sealed class Authority
     public string Name { get; init; } = string.Empty;
     public int EstablishmentCount { get; init; }
     public string LocalAuthorityCode { get; init; } = string.Empty;
+    public int? CountryId { get; init; }
 }
