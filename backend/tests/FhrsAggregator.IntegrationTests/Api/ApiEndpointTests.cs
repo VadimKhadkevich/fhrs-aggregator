@@ -171,6 +171,18 @@ public sealed class ApiEndpointTests : IDisposable
         Assert.Contains(field, problem.GetProperty("detail").GetString());
     }
 
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("201")]
+    public async Task InvalidValue_ReturnsProblemEvenWhenJsonIsNotAccepted(string pageSize)
+    {
+        _client.DefaultRequestHeaders.Add("Accept", "text/html");
+
+        var problem = await GetJson("/api/establishments?pageSize=" + pageSize, HttpStatusCode.BadRequest);
+
+        Assert.Equal(400, problem.GetProperty("status").GetInt32());
+    }
+
     [Fact]
     public async Task UnexpectedFailure_ReturnsServerErrorWithoutDetails()
     {

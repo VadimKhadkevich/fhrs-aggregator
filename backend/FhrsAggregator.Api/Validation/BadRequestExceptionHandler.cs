@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
 
 namespace FhrsAggregator.Api.Validation;
 
 /// <summary>Turns parameter binding failures (missing or non-integer values) into a 400 problem response.</summary>
-public sealed class BadRequestExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
+public sealed class BadRequestExceptionHandler : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
@@ -16,15 +15,9 @@ public sealed class BadRequestExceptionHandler(IProblemDetailsService problemDet
             return false;
         }
 
-        httpContext.Response.StatusCode = badRequest.StatusCode;
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = badRequest.StatusCode,
-                Detail = badRequest.Message
-            }
-        });
+        // IProblemDetailsService writes nothing when the Accept header excludes JSON.
+        await TypedResults.Problem(badRequest.Message, statusCode: badRequest.StatusCode)
+            .ExecuteAsync(httpContext);
+        return true;
     }
 }
