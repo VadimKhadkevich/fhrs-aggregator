@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\FhrsAggregator.Api\FhrsAggregator.Api.csproj" />
     <ProjectReference Include="..\..\FhrsAggregator.Domain\FhrsAggregator.Domain.csproj" />
     <ProjectReference Include="..\..\FhrsAggregator.Application\FhrsAggregator.Application.csproj" />
   </ItemGroup>

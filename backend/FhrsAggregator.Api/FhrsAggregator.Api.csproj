@@ -3,6 +3,9 @@
     <ProjectReference Include="..\FhrsAggregator.Application\FhrsAggregator.Application.csproj" />
     <ProjectReference Include="..\FhrsAggregator.Infrastructure\FhrsAggregator.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+  </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

@@ -42,6 +42,10 @@ public static class DependencyInjection
         services.AddSingleton<MongoDbContext>();
         services.AddScoped<IEstablishmentRepository, MongoEstablishmentRepository>();
         services.AddScoped<ILocalAuthorityRepository, MongoLocalAuthorityRepository>();
+        services.AddScoped<IRegionRepository, MongoRegionRepository>();
+        services.AddScoped<ICountryRepository, MongoCountryRepository>();
+        services.AddScoped<IBusinessTypeRepository, MongoBusinessTypeRepository>();
+        services.AddScoped<IScoreDescriptorRepository, MongoScoreDescriptorRepository>();
         services.AddScoped<IReportGenerator, ReportGenerator>();
 
         services.Configure<FhrsApiOptions>(configuration.GetSection(FhrsApiOptions.SectionName));
