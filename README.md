@@ -28,3 +28,5 @@ The API exposes `GET /api/hello`, which returns:
 ```
 
 Build the frontend with `npm run build` from `frontend`.
+
+Check the API on its own with `curl http://localhost:5080/api/hello`.
