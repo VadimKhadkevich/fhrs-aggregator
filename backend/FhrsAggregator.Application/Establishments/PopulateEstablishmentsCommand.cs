@@ -30,13 +30,16 @@ public sealed class PopulateEstablishmentsCommandHandler(IEstablishmentRepositor
         var parallelism = command.MaxDegreeOfParallelism;
         var batchSize = command.BatchSize;
 
-        var channel = Channel.CreateBounded<IReadOnlyList<Establishment>>(
-            new BoundedChannelOptions(parallelism * 2)
-            {
-                SingleWriter = true,
-                SingleReader = false,
-                FullMode = BoundedChannelFullMode.Wait
-            });
+        // Partition by FHRSID so repeated IDs across batches always hit the same worker in FIFO order.
+        var channels = Enumerable.Range(0, parallelism)
+            .Select(_ => Channel.CreateBounded<IReadOnlyList<Establishment>>(
+                new BoundedChannelOptions(2)
+                {
+                    SingleWriter = true,
+                    SingleReader = true,
+                    FullMode = BoundedChannelFullMode.Wait
+                }))
+            .ToArray();
 
         var totalRowsRead = 0;
         var skippedNonFhrs = 0;
@@ -48,12 +51,12 @@ public sealed class PopulateEstablishmentsCommandHandler(IEstablishmentRepositor
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var ct = linkedCts.Token;
 
-        var consumers = Enumerable.Range(0, parallelism)
-            .Select(_ => Task.Run(async () =>
+        var consumers = channels
+            .Select(ch => Task.Run(async () =>
             {
                 try
                 {
-                    await foreach (var batch in channel.Reader.ReadAllAsync(ct))
+                    await foreach (var batch in ch.Reader.ReadAllAsync(ct))
                     {
                         var result = await repository.UpsertManyAsync(batch, ct);
                         Interlocked.Add(ref inserted, result.Inserted);
@@ -72,7 +75,9 @@ public sealed class PopulateEstablishmentsCommandHandler(IEstablishmentRepositor
         Exception? producerException = null;
         try
         {
-            var currentBatch = new Dictionary<int, Establishment>(batchSize);
+            var shardBatches = Enumerable.Range(0, parallelism)
+                .Select(_ => new Dictionary<int, Establishment>(batchSize))
+                .ToArray();
 
             await foreach (var row in EstablishmentCsvParser.ParseAsync(command.CsvStream, ct))
             {
@@ -87,19 +92,24 @@ public sealed class PopulateEstablishmentsCommandHandler(IEstablishmentRepositor
                         skippedInvalid++;
                         break;
                     case CsvRowStatus.Valid when row.Establishment is not null:
-                        currentBatch[row.Establishment.Id] = row.Establishment;
-                        if (currentBatch.Count >= batchSize)
+                        var shard = (int)((uint)row.Establishment.Id % (uint)parallelism);
+                        var batch = shardBatches[shard];
+                        batch[row.Establishment.Id] = row.Establishment;
+                        if (batch.Count >= batchSize)
                         {
-                            await channel.Writer.WriteAsync(currentBatch.Values.ToArray(), ct);
-                            currentBatch.Clear();
+                            await channels[shard].Writer.WriteAsync(batch.Values.ToArray(), ct);
+                            batch.Clear();
                         }
                         break;
                 }
             }
 
-            if (currentBatch.Count > 0)
+            for (var shard = 0; shard < parallelism; shard++)
             {
-                await channel.Writer.WriteAsync(currentBatch.Values.ToArray(), ct);
+                if (shardBatches[shard].Count > 0)
+                {
+                    await channels[shard].Writer.WriteAsync(shardBatches[shard].Values.ToArray(), ct);
+                }
             }
         }
         catch (Exception ex)
@@ -109,7 +119,10 @@ public sealed class PopulateEstablishmentsCommandHandler(IEstablishmentRepositor
         }
         finally
         {
-            channel.Writer.TryComplete(producerException);
+            foreach (var ch in channels)
+            {
+                ch.Writer.TryComplete(producerException);
+            }
         }
 
         try

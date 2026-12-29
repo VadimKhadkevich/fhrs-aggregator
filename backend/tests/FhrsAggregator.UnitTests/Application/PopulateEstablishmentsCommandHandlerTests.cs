@@ -55,11 +55,51 @@ public sealed class PopulateEstablishmentsCommandHandlerTests
         Assert.Equal(0, result.Unchanged);
         Assert.Equal(1, result.SkippedNonFhrs);
         Assert.Equal(1, result.SkippedInvalid);
-        Assert.Equal(2, batchCalls);
+        Assert.True(batchCalls >= 2);
 
         var entity1 = Assert.Single(captured, e => e.Id == 1);
         Assert.Equal("One Updated In Same Batch", entity1.Name);
         Assert.Equal("2025-02-01", entity1.RatingDate);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RepeatedIdAcrossBatches_ProcessesInOrderSoLaterRowWins()
+    {
+        var csv = string.Join('\n',
+            Header,
+            "10,FHRS,Older,1,027,3,2024-01-01",
+            "14,FHRS,OtherSameShard,1,027,5,2024-01-01",
+            "10,FHRS,Newer,1,027,5,2025-06-01");
+
+        var writtenOrder = new List<string>();
+        var repository = Substitute.For<IEstablishmentRepository>();
+        repository.UpsertManyAsync(Arg.Any<IEnumerable<Establishment>>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var items = call.Arg<IEnumerable<Establishment>>().ToList();
+                var target = items.FirstOrDefault(e => e.Id == 10);
+                if (target?.Name == "Older")
+                {
+                    await Task.Delay(50);
+                }
+
+                if (target is not null)
+                {
+                    lock (writtenOrder)
+                    {
+                        writtenOrder.Add(target.Name);
+                    }
+                }
+
+                return new UpsertBatchResult(Inserted: items.Count, Updated: 0, Unchanged: 0);
+            });
+
+        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));
+        var handler = new PopulateEstablishmentsCommandHandler(repository);
+
+        await handler.HandleAsync(new PopulateEstablishmentsCommand(stream, BatchSize: 2, MaxDegreeOfParallelism: 4));
+
+        Assert.Equal(["Older", "Newer"], writtenOrder);
     }
 
     [Fact]
