@@ -290,8 +290,11 @@ public sealed class ApiEndpointTests : IDisposable
         Assert.Contains(saved, e => e.Id == 1472965 && e.RatingValue == "Exempt" && e.RatingDate is null);
     }
 
-    [Fact]
-    public async Task PopulateEstablishments_RawTextCsvWithValidSecret_ReturnsSummary()
+    [Theory]
+    [InlineData("text/csv")]
+    [InlineData("text/plain")]
+    [InlineData("application/octet-stream")]
+    public async Task PopulateEstablishments_RawCsvContentTypesWithValidSecret_ReturnsSummary(string contentType)
     {
         const string csv =
             "FHRSID,SchemeType,BusinessName,BusinessTypeID,LocalAuthorityCode,RatingValue,RatingDate\n" +
@@ -302,8 +305,9 @@ public sealed class ApiEndpointTests : IDisposable
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
         {
-            Content = new StringContent(csv, Encoding.UTF8, "text/csv")
+            Content = new ByteArrayContent(Encoding.UTF8.GetBytes(csv))
         };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
 
         var response = await _client.SendAsync(request);

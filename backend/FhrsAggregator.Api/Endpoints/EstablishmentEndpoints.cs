@@ -38,7 +38,7 @@ public static class EstablishmentEndpoints
             .DisableAntiforgery()
             .WithMetadata(new DisableRequestSizeLimitAttribute())
             .WithSummary("Populate establishments from an FHRS CSV file (requires X-Populate-Secret header)")
-            .Accepts<IFormFile>("multipart/form-data", ["text/csv"])
+            .Accepts<IFormFile>("multipart/form-data", ["text/csv", "text/plain", "application/octet-stream"])
             .Produces<PopulateEstablishmentsResult>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
