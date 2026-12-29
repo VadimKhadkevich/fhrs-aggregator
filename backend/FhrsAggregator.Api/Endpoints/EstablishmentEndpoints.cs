@@ -115,7 +115,7 @@ public static class EstablishmentEndpoints
 
             return BadRequest("Unsupported Content-Type. Expected multipart/form-data or text/csv.");
         }
-        catch (FormatException ex)
+        catch (Exception ex) when (ex is FormatException or InvalidDataException)
         {
             return BadRequest(ex.Message);
         }

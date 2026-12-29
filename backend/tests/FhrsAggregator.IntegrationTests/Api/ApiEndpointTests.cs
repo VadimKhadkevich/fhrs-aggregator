@@ -349,4 +349,22 @@ public sealed class ApiEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
+
+    [Fact]
+    public async Task PopulateEstablishments_MalformedMultipartBody_ReturnsBadRequest()
+    {
+        var raw = new ByteArrayContent(Encoding.UTF8.GetBytes("--testboundary\r\nBadHeaderWithoutColon\r\n\r\nbody\r\n--testboundary--\r\n"));
+        raw.Headers.ContentType = MediaTypeHeaderValue.Parse("multipart/form-data; boundary=testboundary");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
+        {
+            Content = raw
+        };
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
 }
