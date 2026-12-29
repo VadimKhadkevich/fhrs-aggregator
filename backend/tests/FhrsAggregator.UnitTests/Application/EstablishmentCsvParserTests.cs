@@ -107,6 +107,16 @@ public sealed class EstablishmentCsvParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_TruncatedRowMissingRequiredColumns_ReturnsSkippedInvalid()
+    {
+        var csv = "FHRSID,SchemeType,BusinessName,BusinessTypeID,LocalAuthorityCode,RatingValue,RatingDate\n" +
+                  "42,FHRS,Truncated Cafe\n";
+
+        var row = Assert.Single(await ParseCsvAsync(csv));
+        Assert.Equal(CsvRowStatus.SkippedInvalid, row.Status);
+    }
+
+    [Fact]
     public async Task ParseAsync_HandlesQuotedCommasEscapedQuotesEmptyRatingDateAndMissingScores()
     {
         var csv = "FHRSID,SchemeType,BusinessName,BusinessTypeID,LocalAuthorityCode,RatingValue,RatingDate,AddressLine1,AddressLine2\n" +

@@ -91,14 +91,24 @@ public static class EstablishmentCsvParser
 
         int? Optional(string name) => indexByName.TryGetValue(name, out var idx) ? idx : null;
 
+        var fhrsId = indexByName["FHRSID"];
+        var schemeType = indexByName["SchemeType"];
+        var businessName = indexByName["BusinessName"];
+        var businessTypeId = indexByName["BusinessTypeID"];
+        var localAuthorityCode = indexByName["LocalAuthorityCode"];
+        var ratingValue = indexByName["RatingValue"];
+        var ratingDate = indexByName["RatingDate"];
+        var maxRequiredIndex = RequiredHeaders.Max(h => indexByName[h]);
+
         return new ColumnMap(
-            FhrsId: indexByName["FHRSID"],
-            SchemeType: indexByName["SchemeType"],
-            BusinessName: indexByName["BusinessName"],
-            BusinessTypeId: indexByName["BusinessTypeID"],
-            LocalAuthorityCode: indexByName["LocalAuthorityCode"],
-            RatingValue: indexByName["RatingValue"],
-            RatingDate: indexByName["RatingDate"],
+            FhrsId: fhrsId,
+            SchemeType: schemeType,
+            BusinessName: businessName,
+            BusinessTypeId: businessTypeId,
+            LocalAuthorityCode: localAuthorityCode,
+            RatingValue: ratingValue,
+            RatingDate: ratingDate,
+            MaxRequiredIndex: maxRequiredIndex,
             AddressLine1: Optional("AddressLine1"),
             AddressLine2: Optional("AddressLine2"),
             AddressLine3: Optional("AddressLine3"),
@@ -110,6 +120,11 @@ public static class EstablishmentCsvParser
 
     private static CsvRowParseResult ParseRow(List<string> fields, ColumnMap cols)
     {
+        if (fields.Count <= cols.MaxRequiredIndex)
+        {
+            return new CsvRowParseResult(CsvRowStatus.SkippedInvalid);
+        }
+
         var schemeType = GetField(fields, cols.SchemeType);
         if (!string.Equals(schemeType, FhrsSchemeType, StringComparison.OrdinalIgnoreCase))
         {
@@ -174,6 +189,7 @@ public static class EstablishmentCsvParser
         int LocalAuthorityCode,
         int RatingValue,
         int RatingDate,
+        int MaxRequiredIndex,
         int? AddressLine1,
         int? AddressLine2,
         int? AddressLine3,
