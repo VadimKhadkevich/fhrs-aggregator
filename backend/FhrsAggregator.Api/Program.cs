@@ -1,4 +1,5 @@
 using FhrsAggregator.Api.Endpoints;
+using FhrsAggregator.Api.Security;
 using FhrsAggregator.Api.Validation;
 using FhrsAggregator.Application;
 using FhrsAggregator.Infrastructure;
@@ -8,6 +9,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
+
+builder.Services.Configure<PopulateEndpointOptions>(
+    builder.Configuration.GetSection(PopulateEndpointOptions.SectionName));
 
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddProblemDetails();

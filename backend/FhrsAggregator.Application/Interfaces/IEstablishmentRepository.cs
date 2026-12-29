@@ -7,5 +7,5 @@ public interface IEstablishmentRepository
 {
     Task<Establishment?> GetByFhrsIdAsync(int fhrsId, CancellationToken cancellationToken = default);
     Task<PagedResult<Establishment>> SearchAsync(EstablishmentFilter filter, CancellationToken cancellationToken = default);
-    Task UpsertManyAsync(IEnumerable<Establishment> establishments, CancellationToken cancellationToken = default);
+    Task<UpsertBatchResult> UpsertManyAsync(IEnumerable<Establishment> establishments, CancellationToken cancellationToken = default);
 }
