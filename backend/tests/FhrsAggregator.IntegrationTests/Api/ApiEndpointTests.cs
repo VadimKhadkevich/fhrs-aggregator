@@ -253,12 +253,17 @@ public sealed class ApiEndpointTests : IDisposable
             "2 High St,,,London,1,1472965,Exempt Place,Cafe," +
             ",,,124,533,Westminster,,False,WC2N 5BY,,fhrs_exempt,Exempt,,FHRS,\n";
 
-        List<Establishment>? saved = null;
+        var saved = new System.Collections.Concurrent.ConcurrentBag<Establishment>();
         _factory.Establishments.UpsertManyAsync(Arg.Any<IEnumerable<Establishment>>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
-                saved = call.Arg<IEnumerable<Establishment>>().ToList();
-                return Task.FromResult(new UpsertBatchResult(Inserted: 1, Updated: 1, Unchanged: 0));
+                var items = call.Arg<IEnumerable<Establishment>>().ToList();
+                foreach (var item in items)
+                {
+                    saved.Add(item);
+                }
+
+                return Task.FromResult(new UpsertBatchResult(Inserted: items.Count, Updated: 0, Unchanged: 0));
             });
 
         using var multipart = new MultipartFormDataContent();
@@ -277,14 +282,13 @@ public sealed class ApiEndpointTests : IDisposable
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(3, body.GetProperty("totalRowsRead").GetInt32());
-        Assert.Equal(1, body.GetProperty("inserted").GetInt32());
-        Assert.Equal(1, body.GetProperty("updated").GetInt32());
+        Assert.Equal(2, body.GetProperty("inserted").GetInt32());
+        Assert.Equal(0, body.GetProperty("updated").GetInt32());
         Assert.Equal(0, body.GetProperty("unchanged").GetInt32());
         Assert.Equal(1, body.GetProperty("skippedNonFhrs").GetInt32());
         Assert.Equal(0, body.GetProperty("skippedInvalid").GetInt32());
 
-        Assert.NotNull(saved);
-        Assert.Equal(2, saved!.Count);
+        Assert.Equal(2, saved.Count);
         Assert.All(saved, e => Assert.Equal("FHRS", e.SchemeType));
         Assert.Contains(saved, e => e.Id == 1472964 && e.RatingValue == "4" && e.LocalAuthorityCode == "027");
         Assert.Contains(saved, e => e.Id == 1472965 && e.RatingValue == "Exempt" && e.RatingDate is null);
