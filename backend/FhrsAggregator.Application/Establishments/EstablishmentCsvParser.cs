@@ -205,6 +205,11 @@ public static class EstablishmentCsvParser
                     _pos = 0;
                     if (_len == 0)
                     {
+                        if (inQuotes)
+                        {
+                            throw new FormatException("Malformed CSV: unclosed quoted field.");
+                        }
+
                         if (!anyCharInRow)
                         {
                             return null;

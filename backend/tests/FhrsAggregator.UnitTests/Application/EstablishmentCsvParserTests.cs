@@ -123,7 +123,8 @@ public sealed class EstablishmentCsvParserTests
     [Theory]
     [InlineData("")]
     [InlineData("FHRSID,BusinessName\n1,OnlyTwoHeaders\n")]
-    public async Task ParseAsync_EmptyOrMissingRequiredHeaders_ThrowsFormatException(string csv)
+    [InlineData("FHRSID,SchemeType,BusinessName,BusinessTypeID,LocalAuthorityCode,RatingValue,RatingDate\n1,FHRS,\"Unclosed Quote,1,027,5,2025-01-01\n2,FHRS,Next Row,1,027,5,2025-01-01\n")]
+    public async Task ParseAsync_EmptyMissingHeadersOrUnclosedQuote_ThrowsFormatException(string csv)
     {
         await Assert.ThrowsAsync<FormatException>(() => ParseCsvAsync(csv));
     }
