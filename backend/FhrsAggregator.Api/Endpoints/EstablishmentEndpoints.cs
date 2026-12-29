@@ -35,6 +35,7 @@ public static class EstablishmentEndpoints
 
         group.MapPost("/populate", PopulateEstablishmentsAsync)
             .AddEndpointFilter<PopulateSecretFilter>()
+            .WithMetadata(new PopulateEndpointMetadata())
             .DisableAntiforgery()
             .WithMetadata(new DisableRequestSizeLimitAttribute())
             .WithSummary("Populate establishments from an FHRS CSV file (requires X-Populate-Secret header)")
