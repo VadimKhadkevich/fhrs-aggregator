@@ -94,7 +94,8 @@ public sealed class DataModelTests
             Address = Establishment.FormatAddress("7 NORTHUMBERLAND AVENUE", "", "LONDON", ""),
             LocalAuthorityCode = "533",
             RatingDate = "2021-04-28T00:00:00",
-            RatingValue = "5"
+            RatingValue = "5",
+            SchemeType = "FHRS"
         };
 
         Assert.Equal(414671, establishment.Id);
@@ -104,5 +105,6 @@ public sealed class DataModelTests
         Assert.Equal("533", establishment.LocalAuthorityCode);
         Assert.Equal("2021-04-28T00:00:00", establishment.RatingDate);
         Assert.Equal("5", establishment.RatingValue);
+        Assert.Equal("FHRS", establishment.SchemeType);
     }
 }

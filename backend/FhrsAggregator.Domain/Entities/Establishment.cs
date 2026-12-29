@@ -11,6 +11,7 @@ public sealed class Establishment
     public string LocalAuthorityCode { get; init; } = string.Empty;
     public string? RatingDate { get; init; }
     public string RatingValue { get; init; } = string.Empty;
+    public string SchemeType { get; init; } = string.Empty;
     public InspectionScores? Scores { get; init; }
 
     public static string FormatAddress(

@@ -10,6 +10,8 @@ namespace FhrsAggregator.IntegrationTests.Api;
 /// <summary>Runs the real API pipeline with the repositories replaced by mocks.</summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
+    public const string PopulateSecret = "test-populate-secret";
+
     public IRegionRepository Regions { get; } = Substitute.For<IRegionRepository>();
     public ICountryRepository Countries { get; } = Substitute.For<ICountryRepository>();
     public IBusinessTypeRepository BusinessTypes { get; } = Substitute.For<IBusinessTypeRepository>();
@@ -18,11 +20,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public IScoreDescriptorRepository ScoreDescriptors { get; } = Substitute.For<IScoreDescriptorRepository>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.ConfigureTestServices(services => services
-            .AddSingleton(Regions)
-            .AddSingleton(Countries)
-            .AddSingleton(BusinessTypes)
-            .AddSingleton(Authorities)
-            .AddSingleton(Establishments)
-            .AddSingleton(ScoreDescriptors));
+        builder
+            .UseSetting("PopulateEndpoint:Secret", PopulateSecret)
+            .ConfigureTestServices(services => services
+                .AddSingleton(Regions)
+                .AddSingleton(Countries)
+                .AddSingleton(BusinessTypes)
+                .AddSingleton(Authorities)
+                .AddSingleton(Establishments)
+                .AddSingleton(ScoreDescriptors));
 }

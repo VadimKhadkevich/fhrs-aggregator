@@ -201,4 +201,108 @@ public sealed class MongoRepositoryTests
         Assert.Null(BsonSerializer.Deserialize<Establishment>(new BsonDocument("_id", 1)).Scores);
         Assert.Null(BsonSerializer.Deserialize<Authority>(new BsonDocument("_id", 1)).CountryId);
     }
+
+    private IMongoCollection<Establishment> SetUpProjectedEstablishments(params BsonDocument[] existingDocs)
+    {
+        var cursor = Substitute.For<IAsyncCursor<BsonDocument>>();
+        cursor.MoveNextAsync(Arg.Any<CancellationToken>()).Returns(true, false);
+        cursor.Current.Returns(existingDocs);
+
+        var collection = Substitute.For<IMongoCollection<Establishment>>();
+        collection.FindAsync(
+                Arg.Any<FilterDefinition<Establishment>>(),
+                Arg.Any<FindOptions<Establishment, BsonDocument>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(cursor);
+
+        _database.GetCollection<Establishment>("establishments", Arg.Any<MongoCollectionSettings>())
+            .Returns(collection);
+        return collection;
+    }
+
+    [Fact]
+    public async Task Establishments_UpsertMany_InsertsNew_UpdatesChangedRatingDate_SkipsUnchanged()
+    {
+        var collection = SetUpProjectedEstablishments(
+            new BsonDocument { { "_id", 1 }, { "ratingDate", "2024-01-01" } },
+            new BsonDocument { { "_id", 2 }, { "ratingDate", "2024-01-01" } },
+            new BsonDocument { { "_id", 4 }, { "ratingDate", BsonNull.Value } },
+            new BsonDocument { { "_id", 5 }, { "ratingDate", BsonNull.Value } });
+
+        IReadOnlyList<WriteModel<Establishment>>? capturedWrites = null;
+        BulkWriteOptions? capturedOptions = null;
+        collection.BulkWriteAsync(
+                Arg.Any<IEnumerable<WriteModel<Establishment>>>(),
+                Arg.Any<BulkWriteOptions>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                capturedWrites = call.Arg<IEnumerable<WriteModel<Establishment>>>().ToList();
+                capturedOptions = call.Arg<BulkWriteOptions>();
+                return Task.FromResult<BulkWriteResult<Establishment>>(null!);
+            });
+
+        var batch = new[]
+        {
+            new Establishment { Id = 1, Name = "Unchanged", RatingDate = "2024-01-01", RatingValue = "5", SchemeType = "FHRS" },
+            new Establishment { Id = 2, Name = "Updated Date", RatingDate = "2025-02-01", RatingValue = "4", SchemeType = "FHRS" },
+            new Establishment { Id = 3, Name = "Brand New", RatingDate = "2025-03-01", RatingValue = "Exempt", SchemeType = "FHRS" },
+            new Establishment { Id = 4, Name = "Both Null Date", RatingDate = null, RatingValue = "AwaitingInspection", SchemeType = "FHRS" },
+            new Establishment { Id = 5, Name = "Null To Rated", RatingDate = "2025-03-10", RatingValue = "5", SchemeType = "FHRS" }
+        };
+
+        var result = await new MongoEstablishmentRepository(_context).UpsertManyAsync(batch);
+
+        Assert.Equal(new UpsertBatchResult(Inserted: 1, Updated: 2, Unchanged: 2), result);
+        Assert.NotNull(capturedOptions);
+        Assert.False(capturedOptions!.IsOrdered);
+        Assert.NotNull(capturedWrites);
+        Assert.Equal(3, capturedWrites!.Count);
+
+        var writtenIds = capturedWrites
+            .Select(w => Assert.IsType<ReplaceOneModel<Establishment>>(w))
+            .Select(m =>
+            {
+                Assert.True(m.IsUpsert);
+                return m.Replacement.Id;
+            })
+            .OrderBy(id => id)
+            .ToArray();
+
+        Assert.Equal([2, 3, 5], writtenIds);
+    }
+
+    [Fact]
+    public async Task Establishments_UpsertMany_AllUnchanged_SkipsBulkWrite()
+    {
+        var collection = SetUpProjectedEstablishments(
+            new BsonDocument { { "_id", 1 }, { "ratingDate", "2024-01-01" } });
+
+        var result = await new MongoEstablishmentRepository(_context).UpsertManyAsync(
+            [new Establishment { Id = 1, RatingDate = "2024-01-01", SchemeType = "FHRS" }]);
+
+        Assert.Equal(new UpsertBatchResult(Inserted: 0, Updated: 0, Unchanged: 1), result);
+        await collection.DidNotReceive().BulkWriteAsync(
+            Arg.Any<IEnumerable<WriteModel<Establishment>>>(),
+            Arg.Any<BulkWriteOptions>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Establishments_UpsertMany_EmptyBatch_DoesNotQueryOrWrite()
+    {
+        var collection = SetUpProjectedEstablishments();
+
+        var result = await new MongoEstablishmentRepository(_context).UpsertManyAsync([]);
+
+        Assert.Equal(new UpsertBatchResult(0, 0, 0), result);
+        await collection.DidNotReceive().FindAsync(
+            Arg.Any<FilterDefinition<Establishment>>(),
+            Arg.Any<FindOptions<Establishment, BsonDocument>>(),
+            Arg.Any<CancellationToken>());
+        await collection.DidNotReceive().BulkWriteAsync(
+            Arg.Any<IEnumerable<WriteModel<Establishment>>>(),
+            Arg.Any<BulkWriteOptions>(),
+            Arg.Any<CancellationToken>());
+    }
 }

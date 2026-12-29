@@ -135,7 +135,8 @@ public sealed class MongoModelSerializationTests(WebApplicationFactory<Program> 
             Address = "7 NORTHUMBERLAND AVENUE, LONDON",
             LocalAuthorityCode = "533",
             RatingDate = "2021-04-28T00:00:00",
-            RatingValue = "5"
+            RatingValue = "5",
+            SchemeType = "FHRS"
         };
 
         var doc = entity.ToBsonDocument();
@@ -146,6 +147,7 @@ public sealed class MongoModelSerializationTests(WebApplicationFactory<Program> 
         Assert.Equal("533", doc["localAuthorityCode"].AsString);
         Assert.Equal("2021-04-28T00:00:00", doc["ratingDate"].AsString);
         Assert.Equal("5", doc["ratingValue"].AsString);
+        Assert.Equal("FHRS", doc["schemeType"].AsString);
 
         var deserialized = BsonSerializer.Deserialize<Establishment>(doc);
         Assert.Equal(entity.Id, deserialized.Id);
@@ -155,5 +157,6 @@ public sealed class MongoModelSerializationTests(WebApplicationFactory<Program> 
         Assert.Equal(entity.LocalAuthorityCode, deserialized.LocalAuthorityCode);
         Assert.Equal(entity.RatingDate, deserialized.RatingDate);
         Assert.Equal(entity.RatingValue, deserialized.RatingValue);
+        Assert.Equal(entity.SchemeType, deserialized.SchemeType);
     }
 }

@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using FhrsAggregator.Api.Security;
 using FhrsAggregator.Application.Common.Models;
 using FhrsAggregator.Domain.Entities;
 using FhrsAggregator.Domain.ValueObjects;
@@ -201,7 +204,8 @@ public sealed class ApiEndpointTests : IDisposable
         string[] expected =
         [
             "/api/regions", "/api/authorities", "/api/countries", "/api/businessTypes",
-            "/api/scoreDescriptors", "/api/establishments", "/api/establishments/{id}"
+            "/api/scoreDescriptors", "/api/establishments", "/api/establishments/{id}",
+            "/api/establishments/populate"
         ];
         Assert.All(expected, path => Assert.True(paths.TryGetProperty(path, out _), path));
 
@@ -210,5 +214,135 @@ public sealed class ApiEndpointTests : IDisposable
         Assert.Equal(200, pageSize.GetProperty("schema").GetProperty("maximum").GetInt32());
 
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/swagger/index.html")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("wrong-secret")]
+    public async Task PopulateEstablishments_MissingOrInvalidSecret_ReturnsForbidden(string? secret)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
+        {
+            Content = new StringContent("FHRSID,SchemeType\n", Encoding.UTF8, "text/csv")
+        };
+        if (secret is not null)
+        {
+            request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, secret);
+        }
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        await _factory.Establishments.DidNotReceive()
+            .UpsertManyAsync(Arg.Any<IEnumerable<Establishment>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PopulateEstablishments_MultipartCsvWithValidSecret_PopulatesOnlyFhrsRows()
+    {
+        const string csv =
+            "AddressLine1,AddressLine2,AddressLine3,AddressLine4,BusinessTypeID,FHRSID,BusinessName,BusinessType," +
+            "ConfidenceInManagement,Hygiene,Latitude,LocalAuthorityBusinessID,LocalAuthorityCode,LocalAuthorityName," +
+            "Longitude,NewRatingPending,PostCode,RatingDate,RatingKey,RatingValue,RightToReply,SchemeType,Structural\n" +
+            "72 Regent Street,,Cambridge,Cambridgeshire,1,1472964,@72.China,Restaurant/Cafe/Canteen," +
+            "5,5,52.2,9200874,027,Cambridge City,0.12,False,CB2 1DP,2026-03-24,fhrs_4_en-GB,4,,FHRS,10\n" +
+            "1 High St,,,Scotland,1,2000001,Scottish Shop,Retailers," +
+            ",,,123,760,Aberdeen,,False,AB1 1AA,2026-01-01,fhis_pass,Pass,,FHIS,\n" +
+            "2 High St,,,London,1,1472965,Exempt Place,Cafe," +
+            ",,,124,533,Westminster,,False,WC2N 5BY,,fhrs_exempt,Exempt,,FHRS,\n";
+
+        List<Establishment>? saved = null;
+        _factory.Establishments.UpsertManyAsync(Arg.Any<IEnumerable<Establishment>>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                saved = call.Arg<IEnumerable<Establishment>>().ToList();
+                return Task.FromResult(new UpsertBatchResult(Inserted: 1, Updated: 1, Unchanged: 0));
+            });
+
+        using var multipart = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        multipart.Add(fileContent, "file", "establishments.csv");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
+        {
+            Content = multipart
+        };
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(3, body.GetProperty("totalRowsRead").GetInt32());
+        Assert.Equal(1, body.GetProperty("inserted").GetInt32());
+        Assert.Equal(1, body.GetProperty("updated").GetInt32());
+        Assert.Equal(0, body.GetProperty("unchanged").GetInt32());
+        Assert.Equal(1, body.GetProperty("skippedNonFhrs").GetInt32());
+        Assert.Equal(0, body.GetProperty("skippedInvalid").GetInt32());
+
+        Assert.NotNull(saved);
+        Assert.Equal(2, saved!.Count);
+        Assert.All(saved, e => Assert.Equal("FHRS", e.SchemeType));
+        Assert.Contains(saved, e => e.Id == 1472964 && e.RatingValue == "4" && e.LocalAuthorityCode == "027");
+        Assert.Contains(saved, e => e.Id == 1472965 && e.RatingValue == "Exempt" && e.RatingDate is null);
+    }
+
+    [Fact]
+    public async Task PopulateEstablishments_RawTextCsvWithValidSecret_ReturnsSummary()
+    {
+        const string csv =
+            "FHRSID,SchemeType,BusinessName,BusinessTypeID,LocalAuthorityCode,RatingValue,RatingDate\n" +
+            "10,FHRS,Cafe Ten,1,027,Pass and Eat Safe,2026-01-01\n";
+
+        _factory.Establishments.UpsertManyAsync(Arg.Any<IEnumerable<Establishment>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new UpsertBatchResult(Inserted: 1, Updated: 0, Unchanged: 0)));
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
+        {
+            Content = new StringContent(csv, Encoding.UTF8, "text/csv")
+        };
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, body.GetProperty("inserted").GetInt32());
+    }
+
+    [Fact]
+    public async Task PopulateEstablishments_MissingRequiredCsvHeaders_ReturnsBadRequest()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
+        {
+            Content = new StringContent("OnlyOneHeader\nvalue\n", Encoding.UTF8, "text/csv")
+        };
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task PopulateEstablishments_MultipartWithoutFile_ReturnsBadRequest()
+    {
+        using var multipart = new MultipartFormDataContent();
+        multipart.Add(new StringContent("not-a-file"), "notes");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
+        {
+            Content = multipart
+        };
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 }
