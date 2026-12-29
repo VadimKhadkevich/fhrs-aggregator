@@ -354,10 +354,12 @@ public sealed class ApiEndpointTests : IDisposable
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
-    [Fact]
-    public async Task PopulateEstablishments_MalformedMultipartBody_ReturnsBadRequest()
+    [Theory]
+    [InlineData("--testboundary\r\nBadHeaderWithoutColon\r\n\r\nbody\r\n--testboundary--\r\n")]
+    [InlineData("--testboundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\n\r\nFHRSID,SchemeType")]
+    public async Task PopulateEstablishments_MalformedOrTruncatedMultipartBody_ReturnsBadRequest(string multipartBody)
     {
-        var raw = new ByteArrayContent(Encoding.UTF8.GetBytes("--testboundary\r\nBadHeaderWithoutColon\r\n\r\nbody\r\n--testboundary--\r\n"));
+        var raw = new ByteArrayContent(Encoding.UTF8.GetBytes(multipartBody));
         raw.Headers.ContentType = MediaTypeHeaderValue.Parse("multipart/form-data; boundary=testboundary");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/establishments/populate")
