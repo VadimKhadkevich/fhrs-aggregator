@@ -37,6 +37,9 @@ Swagger UI is at `http://localhost:5080/swagger`. The data endpoints read from M
 | `GET /api/establishments` | `pageNumber` (default 1), `pageSize` (default 20, max 200), `countryId`, `localAuthorityId`, `businessTypeId` |
 | `GET /api/establishments/{id}` | 404 if unknown |
 
+To call `POST /api/establishments/populate` from Swagger UI, select **Authorize**, paste the
+`PopulateEndpoint:Secret` value, and Swagger UI sends it as the `X-Populate-Secret` header.
+
 Invalid integers return a 400 problem response. Run the tests with `dotnet test`.
 
 Build the frontend with `npm run build` from `frontend`.

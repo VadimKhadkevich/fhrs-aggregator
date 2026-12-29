@@ -216,6 +216,31 @@ public sealed class ApiEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/swagger/index.html")).StatusCode);
     }
 
+    [Fact]
+    public async Task Swagger_PopulateHasSecretHeaderAndFileField()
+    {
+        var document = await GetJson("/swagger/v1/swagger.json");
+
+        var scheme = document.GetProperty("components").GetProperty("securitySchemes").GetProperty("PopulateSecret");
+        Assert.Equal("apiKey", scheme.GetProperty("type").GetString());
+        Assert.Equal("header", scheme.GetProperty("in").GetString());
+        Assert.Equal(PopulateEndpointOptions.SecretHeaderName, scheme.GetProperty("name").GetString());
+
+        var secured = document.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject(), (path, operation) => (path.Name, operation.Value))
+            .Where(operation => operation.Value.TryGetProperty("security", out _))
+            .ToList();
+
+        var (name, populate) = Assert.Single(secured);
+        Assert.Equal("/api/establishments/populate", name);
+        Assert.True(Assert.Single(populate.GetProperty("security").EnumerateArray())
+            .TryGetProperty("PopulateSecret", out _));
+
+        var file = populate.GetProperty("requestBody").GetProperty("content").GetProperty("multipart/form-data")
+            .GetProperty("schema").GetProperty("properties").GetProperty("file");
+        Assert.Equal("binary", file.GetProperty("format").GetString());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
