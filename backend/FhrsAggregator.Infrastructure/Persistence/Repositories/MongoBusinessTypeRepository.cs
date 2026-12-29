@@ -11,4 +11,7 @@ public sealed class MongoBusinessTypeRepository(MongoDbContext context) : IBusin
             .Find(Builders<BusinessType>.Filter.Empty)
             .SortBy(x => x.Id)
             .ToListAsync(cancellationToken);
+
+    public Task UpsertManyAsync(IEnumerable<BusinessType> businessTypes, CancellationToken cancellationToken = default) =>
+        MongoBulkUpsert.UpsertManyAsync(context.BusinessTypes, businessTypes, x => x.Id, x => x.Id, cancellationToken);
 }

@@ -3,7 +3,7 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace FhrsAggregator.Api.Security;
 
-/// <summary>Marks the populate endpoint, so Swagger UI can send its secret header and CSV file.</summary>
+/// <summary>Marks endpoints protected by the populate secret, so Swagger UI can send the secret header.</summary>
 public sealed class PopulateEndpointMetadata;
 
 public sealed class PopulateOperationFilter : IOperationFilter
@@ -48,7 +48,7 @@ public static class PopulateSwaggerExtensions
             Type = SecuritySchemeType.ApiKey,
             In = ParameterLocation.Header,
             Name = PopulateEndpointOptions.SecretHeaderName,
-            Description = "Secret required by the populate endpoint."
+            Description = "Secret required by protected populate and sync endpoints."
         });
         options.OperationFilter<PopulateOperationFilter>();
     }

@@ -305,4 +305,72 @@ public sealed class MongoRepositoryTests
             Arg.Any<BulkWriteOptions>(),
             Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task ReferenceRepositories_UpsertMany_BulkUpsertsDeduplicatedEntities()
+    {
+        var countries = SetUpCollection<Country>("countries");
+        IReadOnlyList<WriteModel<Country>>? countryWrites = null;
+        countries.BulkWriteAsync(Arg.Any<IEnumerable<WriteModel<Country>>>(), Arg.Any<BulkWriteOptions>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                countryWrites = call.Arg<IEnumerable<WriteModel<Country>>>().ToList();
+                return Task.FromResult<BulkWriteResult<Country>>(null!);
+            });
+
+        await new MongoCountryRepository(_context).UpsertManyAsync(
+        [
+            new Country { Id = 1, Name = "Old" },
+            new Country { Id = 1, Name = "England" },
+            new Country { Id = 3, Name = "Scotland" }
+        ]);
+
+        Assert.NotNull(countryWrites);
+        Assert.Equal(2, countryWrites!.Count);
+        var replacements = countryWrites.Select(w => Assert.IsType<ReplaceOneModel<Country>>(w)).ToList();
+        Assert.All(replacements, r => Assert.True(r.IsUpsert));
+        Assert.Contains(replacements, r => r.Replacement.Id == 1 && r.Replacement.Name == "England");
+        Assert.Contains(replacements, r => r.Replacement.Id == 3 && r.Replacement.Name == "Scotland");
+
+        var regions = SetUpCollection<Region>("regions");
+        await new MongoRegionRepository(_context).UpsertManyAsync([new Region { Id = 3, Name = "London" }]);
+        await regions.Received(1).BulkWriteAsync(
+            Arg.Is<IEnumerable<WriteModel<Region>>>(w => w.Count() == 1),
+            Arg.Is<BulkWriteOptions>(o => !o.IsOrdered),
+            Arg.Any<CancellationToken>());
+
+        var authorities = SetUpCollection<Authority>("authorities");
+        await new MongoLocalAuthorityRepository(_context).UpsertManyAsync([new Authority { Id = 197, Name = "Aberdeen City" }]);
+        await authorities.Received(1).BulkWriteAsync(
+            Arg.Is<IEnumerable<WriteModel<Authority>>>(w => w.Count() == 1),
+            Arg.Is<BulkWriteOptions>(o => !o.IsOrdered),
+            Arg.Any<CancellationToken>());
+
+        var businessTypes = SetUpCollection<BusinessType>("businessTypes");
+        await new MongoBusinessTypeRepository(_context).UpsertManyAsync([new BusinessType { Id = 1, Name = "Restaurant" }]);
+        await businessTypes.Received(1).BulkWriteAsync(
+            Arg.Is<IEnumerable<WriteModel<BusinessType>>>(w => w.Count() == 1),
+            Arg.Is<BulkWriteOptions>(o => !o.IsOrdered),
+            Arg.Any<CancellationToken>());
+
+        var descriptors = SetUpCollection<ScoreDescriptor>("scoreDescriptors");
+        await new MongoScoreDescriptorRepository(_context).UpsertManyAsync([new ScoreDescriptor { Id = 7, ScoreCategory = "Hygiene", Score = 5, Description = "Good" }]);
+        await descriptors.Received(1).BulkWriteAsync(
+            Arg.Is<IEnumerable<WriteModel<ScoreDescriptor>>>(w => w.Count() == 1),
+            Arg.Is<BulkWriteOptions>(o => !o.IsOrdered),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReferenceRepositories_UpsertMany_EmptyBatch_SkipsBulkWrite()
+    {
+        var countries = SetUpCollection<Country>("countries");
+
+        await new MongoCountryRepository(_context).UpsertManyAsync([]);
+
+        await countries.DidNotReceive().BulkWriteAsync(
+            Arg.Any<IEnumerable<WriteModel<Country>>>(),
+            Arg.Any<BulkWriteOptions>(),
+            Arg.Any<CancellationToken>());
+    }
 }
