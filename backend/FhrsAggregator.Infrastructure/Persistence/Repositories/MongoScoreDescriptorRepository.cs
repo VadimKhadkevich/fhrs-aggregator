@@ -33,4 +33,7 @@ public sealed class MongoScoreDescriptorRepository(MongoDbContext context) : ISc
             .SortBy(x => x.Id)
             .ToListAsync(cancellationToken);
     }
+
+    public Task UpsertManyAsync(IEnumerable<ScoreDescriptor> scoreDescriptors, CancellationToken cancellationToken = default) =>
+        MongoBulkUpsert.UpsertManyAsync(context.ScoreDescriptors, scoreDescriptors, x => x.Id, x => x.Id, cancellationToken);
 }

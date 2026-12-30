@@ -11,4 +11,7 @@ public sealed class MongoCountryRepository(MongoDbContext context) : ICountryRep
             .Find(Builders<Country>.Filter.Empty)
             .SortBy(x => x.Id)
             .ToListAsync(cancellationToken);
+
+    public Task UpsertManyAsync(IEnumerable<Country> countries, CancellationToken cancellationToken = default) =>
+        MongoBulkUpsert.UpsertManyAsync(context.Countries, countries, x => x.Id, x => x.Id, cancellationToken);
 }

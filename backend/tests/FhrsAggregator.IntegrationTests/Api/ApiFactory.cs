@@ -18,6 +18,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public ILocalAuthorityRepository Authorities { get; } = Substitute.For<ILocalAuthorityRepository>();
     public IEstablishmentRepository Establishments { get; } = Substitute.For<IEstablishmentRepository>();
     public IScoreDescriptorRepository ScoreDescriptors { get; } = Substitute.For<IScoreDescriptorRepository>();
+    public IFhrsApiClient FhrsApiClient { get; } = Substitute.For<IFhrsApiClient>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
@@ -28,5 +29,6 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 .AddSingleton(BusinessTypes)
                 .AddSingleton(Authorities)
                 .AddSingleton(Establishments)
-                .AddSingleton(ScoreDescriptors));
+                .AddSingleton(ScoreDescriptors)
+                .AddSingleton(FhrsApiClient));
 }

@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using FhrsAggregator.Api.Security;
 using FhrsAggregator.Application.Authorities;
 using FhrsAggregator.Application.BusinessTypes;
 using FhrsAggregator.Application.Common.Cqrs;
+using FhrsAggregator.Application.Common.Models;
 using FhrsAggregator.Application.Countries;
+using FhrsAggregator.Application.ReferenceData;
 using FhrsAggregator.Application.Regions;
 using FhrsAggregator.Application.ScoreDescriptors;
 using FhrsAggregator.Domain.Entities;
@@ -40,6 +43,32 @@ public static class ReferenceDataEndpoints
             .WithSummary("Get the score descriptors matching an establishment's inspection scores")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        api.MapPost("/reference-data/sync", SyncReferenceDataAsync)
+            .AddEndpointFilter<PopulateSecretFilter>()
+            .WithMetadata(new PopulateEndpointMetadata())
+            .WithTags("ReferenceData")
+            .WithSummary("Sync reference data from FHRS API into MongoDB (requires X-Populate-Secret header)")
+            .Produces<SyncReferenceDataResult>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+    }
+
+    private static async Task<Results<Ok<SyncReferenceDataResult>, ProblemHttpResult>> SyncReferenceDataAsync(
+        IDispatcher dispatcher,
+        CancellationToken ct)
+    {
+        try
+        {
+            var result = await dispatcher.SendAsync(new SyncReferenceDataCommand(), ct);
+            return TypedResults.Ok(result);
+        }
+        catch (HttpRequestException ex)
+        {
+            return TypedResults.Problem(
+                $"Failed to fetch reference data from FHRS API: {ex.Message}",
+                statusCode: StatusCodes.Status502BadGateway);
+        }
     }
 
     private static async Task<Results<Ok<IReadOnlyList<ScoreDescriptor>>, ProblemHttpResult>> GetScoreDescriptorsAsync(

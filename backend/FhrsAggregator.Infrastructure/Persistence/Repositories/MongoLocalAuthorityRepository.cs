@@ -25,5 +25,5 @@ public sealed class MongoLocalAuthorityRepository(MongoDbContext context) : ILoc
             .ToListAsync(cancellationToken);
 
     public Task UpsertManyAsync(IEnumerable<Authority> authorities, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException("Local authority sync persistence will be implemented in a dedicated feature PR.");
+        MongoBulkUpsert.UpsertManyAsync(_context.Authorities, authorities, x => x.Id, x => x.Id, cancellationToken);
 }

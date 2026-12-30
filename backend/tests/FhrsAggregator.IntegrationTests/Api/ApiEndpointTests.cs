@@ -204,8 +204,8 @@ public sealed class ApiEndpointTests : IDisposable
         string[] expected =
         [
             "/api/regions", "/api/authorities", "/api/countries", "/api/businessTypes",
-            "/api/scoreDescriptors", "/api/establishments", "/api/establishments/{id}",
-            "/api/establishments/populate"
+            "/api/scoreDescriptors", "/api/reference-data/sync", "/api/establishments",
+            "/api/establishments/{id}", "/api/establishments/populate"
         ];
         Assert.All(expected, path => Assert.True(paths.TryGetProperty(path, out _), path));
 
@@ -229,11 +229,15 @@ public sealed class ApiEndpointTests : IDisposable
         var secured = document.GetProperty("paths").EnumerateObject()
             .SelectMany(path => path.Value.EnumerateObject(), (path, operation) => (path.Name, operation.Value))
             .Where(operation => operation.Value.TryGetProperty("security", out _))
-            .ToList();
+            .ToDictionary(x => x.Name, x => x.Value);
 
-        var (name, populate) = Assert.Single(secured);
-        Assert.Equal("/api/establishments/populate", name);
+        Assert.Equal(2, secured.Count);
+        Assert.True(secured.TryGetValue("/api/establishments/populate", out var populate));
+        Assert.True(secured.TryGetValue("/api/reference-data/sync", out var sync));
+
         Assert.True(Assert.Single(populate.GetProperty("security").EnumerateArray())
+            .TryGetProperty("PopulateSecret", out _));
+        Assert.True(Assert.Single(sync.GetProperty("security").EnumerateArray())
             .TryGetProperty("PopulateSecret", out _));
 
         var file = populate.GetProperty("requestBody").GetProperty("content").GetProperty("multipart/form-data")
@@ -396,6 +400,78 @@ public sealed class ApiEndpointTests : IDisposable
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("wrong-secret")]
+    public async Task SyncReferenceData_MissingOrInvalidSecret_ReturnsForbidden(string? secret)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/reference-data/sync");
+        if (secret is not null)
+        {
+            request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, secret);
+        }
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        await _factory.FhrsApiClient.DidNotReceive().GetCountriesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SyncReferenceData_ValidSecret_SyncsAllReferenceDataAndReturnsCounts()
+    {
+        _factory.FhrsApiClient.GetCountriesAsync(Arg.Any<CancellationToken>())
+            .Returns([new Country { Id = 1, Name = "England" }]);
+        _factory.FhrsApiClient.GetRegionsAsync(Arg.Any<CancellationToken>())
+            .Returns([new Region { Id = 3, Name = "London" }, new Region { Id = 11, Name = "Scotland" }]);
+        _factory.FhrsApiClient.GetAuthoritiesAsync(Arg.Any<CancellationToken>())
+            .Returns([new Authority { Id = 197, Name = "Aberdeen City", AuthorityName = "Aberdeen City", LocalAuthorityCode = "760", CountryId = 3 }]);
+        _factory.FhrsApiClient.GetBusinessTypesAsync(Arg.Any<CancellationToken>())
+            .Returns([new BusinessType { Id = 1, Name = "Restaurant/Cafe/Canteen" }]);
+        _factory.FhrsApiClient.GetScoreDescriptorsAsync(Arg.Any<CancellationToken>())
+            .Returns([new ScoreDescriptor { Id = 7, ScoreCategory = "Hygiene", Score = 5, Description = "Good" }]);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/reference-data/sync");
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, body.GetProperty("countries").GetInt32());
+        Assert.Equal(2, body.GetProperty("regions").GetInt32());
+        Assert.Equal(1, body.GetProperty("authorities").GetInt32());
+        Assert.Equal(1, body.GetProperty("businessTypes").GetInt32());
+        Assert.Equal(1, body.GetProperty("scoreDescriptors").GetInt32());
+
+        await _factory.Countries.Received(1).UpsertManyAsync(Arg.Any<IEnumerable<Country>>(), Arg.Any<CancellationToken>());
+        await _factory.Regions.Received(1).UpsertManyAsync(Arg.Any<IEnumerable<Region>>(), Arg.Any<CancellationToken>());
+        await _factory.Authorities.Received(1).UpsertManyAsync(Arg.Any<IEnumerable<Authority>>(), Arg.Any<CancellationToken>());
+        await _factory.BusinessTypes.Received(1).UpsertManyAsync(Arg.Any<IEnumerable<BusinessType>>(), Arg.Any<CancellationToken>());
+        await _factory.ScoreDescriptors.Received(1).UpsertManyAsync(Arg.Any<IEnumerable<ScoreDescriptor>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SyncReferenceData_UpstreamHttpError_ReturnsBadGatewayProblem()
+    {
+        _factory.FhrsApiClient.GetCountriesAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Upstream 503"));
+        _factory.FhrsApiClient.GetRegionsAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _factory.FhrsApiClient.GetAuthoritiesAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _factory.FhrsApiClient.GetBusinessTypesAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _factory.FhrsApiClient.GetScoreDescriptorsAsync(Arg.Any<CancellationToken>()).Returns([]);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/reference-data/sync");
+        request.Headers.Add(PopulateEndpointOptions.SecretHeaderName, ApiFactory.PopulateSecret);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 }
